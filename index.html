@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>晚宴查桌｜禾元生物二十周年</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#eff4f1;color:#163830;font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;line-height:1.6}main{max-width:32rem;margin:clamp(1rem,9vh,6rem) auto;padding:1rem}article{background:#fff;border:1px solid #c8d6cc;border-radius:16px;overflow:hidden;box-shadow:0 12px 35px #173b290b}.top{background:#174c40;padding:1.7rem 1.55rem;color:white;border-bottom:4px solid #c2a36c}.top p{margin:0;color:#dcebe4;font-size:.92rem}.top h1{font-size:2.1rem;margin:.5rem 0 .4rem;letter-spacing:.05em}.body{padding:1.55rem}label{font-size:1rem;font-weight:650;display:block;margin-bottom:.5rem}input,button{font:inherit;border-radius:8px;width:100%;min-height:3.15rem}input{border:1px solid #8ca69c;padding:.6rem .8rem;color:inherit;background:#fff}button{border:0;color:#fff;background:#195545;font-weight:650;margin-top:.75rem;cursor:pointer}button:hover{background:#103e32}input:focus-visible,button:focus-visible{outline:3px solid #99732e;outline-offset:2px}#result{margin:1.3rem 0 0;padding:1rem 1.15rem;background:#eff5f1;border-left:3px solid #357662}#result[hidden]{display:none}#result strong{display:block;font-size:1.65rem;color:#134c3d}#result p{margin:.25rem 0;font-size:.95rem}.foot{color:#52685d;font-size:.9rem;margin:1.1rem 0 0}</style><meta name="referrer" content="no-referrer"><meta name="format-detection" content="telephone=no"></head>
+<body><main><article><header class="top"><p>禾元生物二十周年晚宴</p><h1>查找我的桌号</h1><p>12月5日 · 万豪酒店</p></header><section class="body"><form id="lookup"><label for="guest">参会登记姓名</label><input id="guest" enterkeyhint="search" autocomplete="off" maxlength="80" placeholder="请输入完整姓名"><button>查询桌号</button></form><div id="result" role="status" aria-live="polite" hidden><strong id="answer"></strong><p id="detail"></p></div><p class="foot">请按酒店桌牌入席。如有临时调整，请联系邀请您的同事。</p></section></article></main>
+<script>
+'use strict';
+const form=document.getElementById('lookup'),guest=document.getElementById('guest'),button=form.querySelector('button');
+const result=document.getElementById('result'),answer=document.getElementById('answer'),detail=document.getElementById('detail');
+const normalizeName=s=>s.normalize('NFKC').trim().replace(/\s+/g,'').toLowerCase();
+const from64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const access=new URLSearchParams(location.hash.slice(1)).get('k')||'';
+let keyPromise,sequence=0;
+window.addEventListener('hashchange',()=>location.reload());
+function message(title,body){answer.textContent=title;detail.textContent=body;result.hidden=false;}
+if(!/^[a-zA-Z0-9_-]{43}$/.test(access)){
+ form.hidden=true;message('请扫描会务二维码','请在微信中长按会务同事发给您的二维码，或使用扫一扫。');
+}else if(!window.crypto||!crypto.subtle){
+ form.hidden=true;message('当前浏览器无法加载查桌页','请通过微信右上角菜单用手机浏览器打开，或联系邀请您的同事。');
+}
+async function nameKey(name){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('heyuan-dinner-1205|'+name));
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function latestSeats(){
+ if(!keyPromise) keyPromise=crypto.subtle.importKey('raw',from64(access.replace(/-/g,'+').replace(/_/g,'/')+'='),'AES-GCM',false,['decrypt']);
+ const response=await fetch('./seats.json?t='+Date.now(),{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!response.ok) throw new Error('unavailable');
+ const payload=await response.json();
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:from64(payload.iv)},await keyPromise,from64(payload.data));
+ return JSON.parse(new TextDecoder().decode(plain));
+}
+guest.addEventListener('input',()=>{++sequence;result.hidden=true;button.textContent='查询桌号';});
+form.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const ticket=++sequence,name=normalizeName(guest.value);
+ if(!name){message('请输入完整姓名','请使用报名时登记的姓名。');guest.focus();return;}
+ button.textContent='查询中…';result.hidden=true;
+ let title,body;
+ try{
+  const entries=await latestSeats();let value=entries[await nameKey(name)];
+  if(value===undefined&&name.endsWith('博士'))value=entries[await nameKey(name.slice(0,-2))];
+  if(typeof value==='number'){title=String(value).padStart(2,'0')+'号桌';body='已为您安排座位，请按桌牌入席。';}
+  else if(value==='beta'){title='分桌安排待确认';body='贝达接待同事会在分桌确认后告知您。';}
+  else if(value==='pending'){title='席位正在核对';body='请联系邀请您的同事确认桌次和到场时间。';}
+  else if(value==='same'){title='请联系您的对接人';body='有相同登记姓名，需要核对后确定桌号。';}
+  else {title='未查到这个姓名';body='请核对登记姓名，或请对接人协助查询。';}
+ }catch(error){
+  if(error&&error.name==='OperationError'){title='请重新扫描会务二维码';body='请使用会务同事发给您的完整链接或二维码。';}
+  else{title='暂时未能加载桌次';body='请检查网络后再点一次查询，或联系邀请您的同事。';}
+ }
+ if(ticket===sequence){button.textContent='查询桌号';message(title,body);}
+});
+
+</script></body></html>
