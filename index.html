@@ -40,7 +40,7 @@ form.addEventListener('submit',async event=>{
   const entries=await latestSeats();let value=entries[await nameKey(name)];
   if(value===undefined&&name.endsWith('博士'))value=entries[await nameKey(name.slice(0,-2))];
   if(typeof value==='number'){title=String(value).padStart(2,'0')+'号桌';body='已为您安排座位，请按桌牌入席。';}
-  else if(value==='standby'){title='机动备桌（暂排）';body='位于14号桌与07号桌之间。请在入席前与接待同事确认最终安排。';}
+  else if(value==='standby'){title='机动备桌（暂排）';body='请联系会务接待确认。';}
   else if(value==='beta'){title='贝达接待区';body='主厅02、03号桌，雾山区域15、16号桌。请到贝达接待处，由现场同事引导入席。';}
   else if(value==='pending'){title='席位正在核对';body='请联系邀请您的同事确认桌次和到场时间。';}
   else if(value==='same'){title='请联系您的对接人';body='有相同登记姓名，需要核对后确定桌号。';}
